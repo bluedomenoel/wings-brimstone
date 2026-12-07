@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d1522">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Wings & Brimstone</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23f2c14b' d='M16 3 2 12l3 9 11-5z'/><path fill='%23c53a2e' d='M16 3l14 9-3 9-11-5z'/><circle cx='16' cy='21' r='6' fill='%23fff3d0'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="off">
+  <div id="top"><span class="res"><i class="g"></i><b id="rg">0</b></span><span class="res"><i class="w"></i><b id="rw">0</b></span><span class="res"><i class="o"></i><b id="ro">0</b></span><span class="res"><i class="p"></i><b id="rp">0</b></span><span id="clock">0:00</span><button id="bMenu" aria-label="Menu">Menu</button></div>
+  <div id="hint"></div><div id="toast"></div>
+  <div id="left"><div id="quick"><button id="qIdle">Idle <b>0</b></button><button id="qArmy">Army</button><button id="qBox" class="t">Select box</button><button id="qAm" class="t on">Attack move</button></div><canvas id="mini"></canvas></div>
+  <div id="panel"><div id="info"></div><div id="cmds"></div></div>
+  <div id="place" class="off"><span></span><button id="pOk" class="gold">Build here</button><button id="pNo">Cancel</button></div>
+</div>
+
+<div id="menu" class="ov">
+  <div class="box">
+    <h1>Wings <em>&amp;</em> Brimstone</h1>
+    <p class="sub">Gather gold, wood and ore. Raise your host. Tear down every building the other side has.</p>
+    <div class="sides"><button class="side heaven on" data-f="0"><canvas width="300" height="130"></canvas><b>Heaven</b><span>Seraphim workers. Tougher troops, healing Archangels.</span></button><button class="side hell" data-f="1"><canvas width="300" height="130"></canvas><b>Hell</b><span>Beelzebul workers. Faster, cheaper, burns groups.</span></button></div>
+    <div class="opt"><label>Map</label><div class="seg" id="sMap"></div></div>
+    <div class="opt"><label>Computer</label><div class="seg" id="sLv"></div></div>
+    <div class="row"><button class="gold big" id="bPlay">Play vs computer</button><button class="big off" id="bCont">Continue saved game</button></div>
+    <div class="net"><button id="bHost">Create online room</button><span>or</span><input id="code" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button id="bJoin">Join</button></div>
+    <p id="status" role="status"></p>
+    <details><summary>How to play</summary><div class="how">
+      <div><b>Start</b>Tap your main building and train workers. Send them to gold, trees and ore. Build a Cloud Shrine or Bone Pit when population runs out, then a Choir Hall or Kennels for your army.</div>
+      <div><b>Phone and tablet</b>Drag to look around, pinch to zoom. Tap to select, tap a target to give the order. Double-tap selects all of that kind. Use "Select box" to drag over many units.</div>
+      <div><b>Laptop</b>Left-click or drag to select, right-click to order. A then click = attack move. Arrow keys or screen edge to scroll, wheel to zoom. Ctrl+1-9 saves a group, 1-9 recalls it. F1 idle worker, F2 army.</div>
+      <div><b>Winged ones</b>Archangels and Archdemons fly over everything. Only Cherubs, Imps, towers and other flyers can hit them.</div></div></details>
+  </div>
+</div>
+<div id="room" class="ov off"><div class="box small"><h2>Room code</h2><div id="rcode"></div><p>Send this code to your friend. The match starts as soon as they join.</p><div class="row"><button id="rCopy" class="gold">Copy invite link</button><button id="rCancel">Cancel</button></div></div></div>
+<div id="wait" class="ov dim off"><div class="box small"><h2>Waiting for the other player</h2><p id="wTxt"></p><div class="row"><button id="wWin" class="gold off">Claim victory</button><button id="wQuit">Leave match</button></div></div></div>
+<div id="pause" class="ov dim off"><div class="box small"><h2 id="pTitle">Paused</h2><div class="col"><button id="pBack" class="gold">Back to battle</button><button id="pSnd">Sound: on</button><button id="pGive">Surrender</button><button id="pQuit">Save and quit</button></div></div></div>
+<div id="end" class="ov dim off"><div class="box small"><h1 id="eT"></h1><p id="eS"></p><table id="eTb"></table><div class="row"><button id="eM" class="gold">Main menu</button></div></div></div>
+
+<script src="js/sim.js"></script><script src="js/ai.js"></script><script src="js/art.js"></script><script src="js/main.js"></script>
+<script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</body>
+</html>
