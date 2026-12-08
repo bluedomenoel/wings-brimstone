@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const { FACTIONS, SKILLS, SK2, HMAX, xpNeed, Game, UNITS, BLD, UPS, MAPS, TPS, UPT, UPMAX, upCost, isU, isB, isMine, st, szOf, rectDist } = window.WB, A = window.ART;
-const VER = 2, DT = 1000 / TPS, $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, show = (id, on) => $(id).classList.toggle('off', !on);
+const VER = 3, DT = 1000 / TPS, $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, show = (id, on) => $(id).classList.toggle('off', !on);
 const store = { get(k) { try { return localStorage.getItem('wb_' + k); } catch (e) { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('wb_' + k) : localStorage.setItem('wb_' + k, v); } catch (e) { } } };
 const cvs = $('c'), X = cvs.getContext('2d'), mini = $('mini'), MX = mini.getContext('2d');
 const TINT = ['#ffe9a0', '#ff7a2a', '#9dffce'], BITS = ['#fff3cf', '#d1443a', '#5fc48a'];
@@ -283,39 +283,52 @@ class Net {
       if (!m || typeof m !== 'object') return; let i = this.slots.findIndex(s => s.c === c);
       if (m.t === 'hi') {
         if (m.v !== VER) { c.send({ t: 'old' }); return; } i = this.slots.findIndex((s, j) => j && s.k === m.k); if (i < 0 && !this.on) i = this.slots.findIndex(s => !s.k); if (i < 0) { c.send({ t: 'full' }); return; }
-        const s = this.slots[i], back = s.k === m.k; s.k = m.k; s.c = c; s.t = performance.now(); if (!this.on) { if (!back) this.want(i, m.f); this.lobby(); snd('sel'); } else { if (s.bot) { s.bot = 0; this.sys.push({ p: i, ai: -1 }); } this.q[i] = []; toast(FACTIONS[s.f] + ' player is back'); this.sync(i); } return;
+        const s = this.slots[i], back = s.k === m.k, was = s.c; s.k = m.k; s.c = c; if (was && was !== c) try { was.close(); } catch (e) { } s.t = performance.now(); if (!this.on) { if (!back) this.want(i, m.f); this.lobby(); snd('sel'); } else { if (s.bot) { s.bot = 0; this.sys.push({ p: i, ai: -1 }); } this.q[i] = []; toast(FACTIONS[s.f] + ' player is back'); this.sync(i); } return;
       }
       if (i < 1) return; const s = this.slots[i]; s.t = performance.now();
       if (m.t === 'pick' && !this.on) { this.want(i, m.f); this.lobby(); } else if (m.t === 'c' && Array.isArray(m.c) && this.on) { if (this.q[i].length < 200) this.q[i].push(...m.c.slice(0, 60)); } else if (m.t === 'h' && this.on) { const h = this.hs.get(m.n); if (h !== undefined && h !== m.h) { console.warn('desync at', m.n, '- re-syncing player', i); this.sync(i); } }
-      else if (m.t === 'bye') { s.c = null; s.k = this.on ? 'left' : null; if (this.on) this.sys.push({ p: i, give: 1 }); else this.lobby(); }
+      else if (m.t === 'need' && this.on) { const now = performance.now(); if (now - (s.ns || 0) > 2000) { s.ns = now; this.sync(i); } } else if (m.t === 'bye') { s.c = null; s.k = this.on ? 'left' : null; if (this.on) this.sys.push({ p: i, give: 1 }); else this.lobby(); }
     });
     c.on('close', () => { const s = this.slots.find(s => s.c === c); if (!s) return; s.c = null; if (!this.on) { s.k = null; this.lobby(); } }); c.on('error', () => { });
   }
+  mk() { if (typeof Peer === 'undefined') return; const p = this.peer = new Peer(PRE + this.code.toLowerCase()); this.up = performance.now(); p.on('connection', c => this.enter(c)); p.on('error', () => { }); }
   start() { const s = this.slots, ai = s.map(q => q.k ? -1 : opt.lv); this.on = true; this.q = s.map(() => []); pre = null; begin(new Game({ map: this.map, seed: Math.floor(Math.random() * 4294967295), F: s.map(q => q.f), ai }), 0, this); s.forEach((q, i) => { if (i) { q.bot = q.k ? 0 : 1; q.t = performance.now(); this.sync(i); } }); }
   sync(i) { this.to(this.slots[i], { t: 'sync', you: i, s: G.serialize() }); }
   // ----- every tick
   turn() {
     if (!this.host) { if (pend.length) { this.send({ t: 'c', c: pend }); pend = []; } const n = G.S.tick + 1, t = this.buf.get(n); if (t) this.buf.delete(n); return t; }
-    const c = this.q.map(q => q.splice(0, 40)); c[0] = pend.splice(0, 40); const t = { t: 't', n: G.S.tick + 1, c, s: this.sys }; this.sys = []; this.all(t); return t;
+    const c = this.q.map(q => q.splice(0, 40)); c[0] = pend.splice(0, 40); const t = { t: 't', n: G.S.tick + 1, c, s: this.sys }; this.sys = []; for (const q of this.slots) if (q.c) { const k = q.c.step || 1; if (k < 2) this.to(q, t); else { (q.out || (q.out = [])).push(t); if (q.out.length >= k) { this.to(q, { t: 'ts', l: q.out }); q.out = []; } } } return t;
   }
   after() { const t = G.S.tick; this.ok = performance.now(); if (t % 50 === 0) { const h = G.hash(); if (this.host) { this.hs.set(t, h); for (const k of this.hs.keys()) if (k < t - 1500) this.hs.delete(k); } else this.send({ t: 'h', n: t, h }); } }
   watch(now) {
     if (this.host) { this.slots.forEach((s, i) => { if (i && !s.bot && s.k !== 'left' && now - s.t > 20000 && !G.S.P[i].out) { s.bot = 1; this.sys.push({ p: i, ai: 1 }); toast(FACTIONS[s.f] + ' player lost connection. The computer takes over.'); } }); return; }
-    if (now - (this.pt || 0) > 2000) { this.pt = now; this.send({ t: 'p' }); } const late = now - this.ok; show('wait', late > 2500 && !over); if (late > 2500) { $('wTxt').textContent = this.c && this.c.open && now - this.heard < 8000 ? 'Connection is slow.' : 'Trying to reach the host again. Their screen may be off.'; if (now - (this.retry || 0) > 6000 && (!this.c || !this.c.open || now - this.heard > 8000)) { this.retry = now; this.dial(); } }
+    if (now - (this.pt || 0) > 2000) { this.pt = now; this.send({ t: 'p' }); } const late = now - this.ok; if ((late > 2500 || (late > 700 && this.buf.size > 5)) && now - (this.nt || 0) > 3000) { this.nt = now; this.send({ t: 'need' }); } show('wait', late > 2500 && !over); if (late > 2500) { $('wTxt').textContent = this.c && this.c.open && now - this.heard < 8000 ? 'Connection is slow.' : 'Trying to reach the host again. Their screen may be off.'; if (now - (this.retry || 0) > 7000 && (!this.c || !this.c.open || now - this.heard > 8000)) { this.retry = now; this.dial(); } }
   }
   // ----- guest
   send(m) { try { if (this.c && this.c.open) this.c.send(m); } catch (e) { } }
-  dial() { if (!this.peer || this.peer.destroyed) return; const c = this.c = this.peer.connect(PRE + this.code.toLowerCase(), { reliable: true }); c.on('open', () => c.send({ t: 'hi', v: VER, k: token, f: opt.f })); c.on('data', m => { if (this.c === c) this.msg(m); }); c.on('close', () => { if (this.c === c) { this.c = null; if (!G && pre === this) { pre = null; quit('The host closed the room.'); } } }); c.on('error', () => { }); }
+  dial() {                                                              // ways in: 0 = direct, 1.. = relay brokers. Keep the one that worked.
+    const old = this.c; this.c = null; if (old) try { old.close(); } catch (e) { } if (this.way === undefined) this.way = 0; else if (!this.good) this.way = (this.way + 1) % (1 + Relay.count); this.good = false;
+    if (!this.way && (!this.peer || !this.peer.open)) this.way = 1; let c; try { c = this.way ? Relay.join(this.code, this.way - 1) : this.peer.connect(PRE + this.code.toLowerCase(), { reliable: true }); } catch (e) { } if (!c) return;
+    this.c = c; const hi = () => { if (this.c === c) c.send({ t: 'hi', v: VER, k: token, f: opt.f }); }; c.on('open', hi); c.on('data', m => { if (this.c === c) { this.good = true; this.msg(m); } }); c.on('close', () => { if (this.c === c) this.c = null; }); c.on('error', () => { });
+  }
+  seek() {                                                              // lobby: keep trying until the host answers
+    const t0 = performance.now(); let at = 0; const go = () => {
+      if (pre !== this || G) { clearInterval(tm); return; } const now = performance.now(), s = (now - t0) / 1000;
+      if (this.in) { if (now - (this.lp || 0) > 2000) { this.lp = now; this.send({ t: 'p' }); } if (this.c && this.c.open) return; }
+      if (!at && this.peer && !this.peer.open && s < 3) return;                // give the direct route a fair chance first
+      if (now - at > (this.way ? 6000 : 5000)) { if (s > 180 && !this.in) { clearInterval(tm); this.kill(); $('status').textContent = 'Could not reach room ' + this.code + '. Ask the host to open a new room.'; return; } at = now; this.dial(); }
+      if (!this.in) $('status').textContent = s < 14 ? 'Joining ' + this.code + '...' : 'Still trying (' + Math.round(s) + ' s). Check the code, and ask the host to keep the game open on screen.';
+    }, tm = setInterval(go, 500);
+  }
   msg(m) {
     if (!m || typeof m !== 'object') return; this.heard = performance.now();
-    if (m.t === 't') { if (G && net === this && m.n > G.S.tick) this.buf.set(m.n, m); } else if (m.t === 'lobby') { this.in = true; room(m.map, m.you, m.slots); }
-    else if (m.t === 'sync') { const g = Game.load(m.s); this.buf.clear(); this.ok = performance.now(); pre = null; if (net === this && G) { G = g; prev.clear(); dirtyBase = true; sig = ''; } else begin(g, m.you, this); }
+    if (m.t === 'ts') { for (const t of m.l) this.msg(t); } else if (m.t === 't') { if (!G || net !== this || m.n > G.S.tick) this.buf.set(m.n, m); } else if (m.t === 'lobby') { this.in = true; room(m.map, m.you, m.slots); }
+    else if (m.t === 'sync') { const g = Game.load(m.s); for (const n of this.buf.keys()) if (n <= g.S.tick) this.buf.delete(n); this.ok = performance.now(); pre = null; if (net === this && G) { G = g; prev.clear(); dirtyBase = true; sig = ''; } else begin(g, m.you, this); }
     else if (m.t === 'full') { this.kill(); quit('That room is full or already playing.'); } else if (m.t === 'old') { this.kill(); quit('Versions differ. Everyone should refresh the page.'); } else if (m.t === 'end') { if (!over) { this.kill(); net = null; quit('The host left, so the match ended.'); } }
   }
-  kill() { const p = this.peer; this.peer = null; if (pre === this) pre = null; setTimeout(() => { try { p && p.destroy(); } catch (e) { } }, 400); }
+  kill() { const p = this.peer, c = this.c, y = this.relay; this.peer = this.relay = null; if (pre === this) pre = null; setTimeout(() => { if (y) y.close(); if (c) try { c.close(); } catch (e) { } try { p && p.destroy(); } catch (e) { } }, 400); }
   close() { this.host ? this.all({ t: 'end' }) : this.send({ t: 'bye' }); this.kill(); }
 }
-const ready = () => { audio(); if (typeof Peer === 'undefined') { $('status').textContent = 'Online play needs an internet connection. Check it, then reload the page.'; return false; } return true; };
 let pre = null;
 function room(map, you, slots) {                                        // lobby: who is in, which faction everyone plays
   show('menu', false); show('room', true); $('status').textContent = ''; const n = pre || net; if (!n) return; $('rcode').textContent = n.code; $('rMap').textContent = MAPS[map].name + ' map, ' + slots.length + ' players';
@@ -324,14 +337,14 @@ function room(map, you, slots) {                                        // lobby
   show('rStart', n.host); $('rStart').disabled = !slots.some(s => s.h === 1); $('rTxt').textContent = n.host ? 'Send the code or link to your friends, then start when they are in.' : 'Waiting for the host to start.';
 }
 function host() {
-  if (!ready()) return; const A0 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', n = pre = new Net(true); n.code = Array.from({ length: 5 }, () => A0[Math.floor(Math.random() * A0.length)]).join(''); n.map = opt.map; const rest = [0, 1, 2].filter(f => f !== opt.f); n.slots = [{ f: opt.f, k: token }, ...rest.slice(0, opt.np - 1).map(f => ({ f, k: null }))]; $('status').textContent = 'Opening a room...'; n.peer = new Peer(PRE + n.code.toLowerCase());
-  n.peer.on('open', () => { if (pre === n) n.lobby(); }); n.peer.on('connection', c => n.enter(c)); n.peer.on('disconnected', () => { try { if (n.peer && !n.peer.destroyed) n.peer.reconnect(); } catch (e) { } }); n.peer.on('error', e => { if (pre === n && !$('menu').classList.contains('off')) { n.kill(); $('status').textContent = 'Could not open a room (' + e.type + '). Try again.'; } });
+  audio(); const A0 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', n = pre = new Net(true); n.code = Array.from({ length: 5 }, () => A0[Math.floor(Math.random() * A0.length)]).join(''); n.map = opt.map; const rest = [0, 1, 2].filter(f => f !== opt.f); n.slots = [{ f: opt.f, k: token }, ...rest.slice(0, opt.np - 1).map(f => ({ f, k: null }))]; $('status').textContent = ''; n.mk(); n.relay = Relay.host(n.code, c => n.enter(c)); n.lobby();
 }
 function join() {
-  const code = $('code').value.trim().toUpperCase(); if (code.length !== 5) { $('status').textContent = 'Type the 5-letter code from your friend.'; return; } if (!ready()) return; if (pre) pre.kill(); const n = pre = new Net(false); n.code = code; $('status').textContent = 'Joining ' + code + '...'; n.peer = new Peer(); n.peer.on('open', () => { if (!n.c) n.dial(); });
-  n.peer.on('disconnected', () => { try { if (n.peer && !n.peer.destroyed) n.peer.reconnect(); } catch (e) { } }); n.peer.on('error', e => { if (pre === n && !n.in) { n.kill(); $('status').textContent = e.type === 'peer-unavailable' ? 'Room ' + code + ' was not found.' : 'Could not connect (' + e.type + ').'; } });
-  setTimeout(() => { if (pre === n && !n.in && !G) { n.kill(); $('status').textContent = 'No connection to the host. Mobile data and office networks sometimes block this: try Wi-Fi or a hotspot.'; } }, 20000);
+  const code = $('code').value.trim().toUpperCase(); if (code.length !== 5) { $('status').textContent = 'Type the 5-letter code from your friend.'; return; } audio(); if (pre) pre.kill(); const n = pre = new Net(false); n.code = code; $('status').textContent = 'Joining ' + code + '...'; if (typeof Peer !== 'undefined') { n.peer = new Peer(); n.peer.on('error', () => { }); } n.seek();
 }
+// phones drop connections when the player switches apps: reconnect as soon as they are back, and keep the screen on
+function revive() { const n = net || pre, now = performance.now(); if (!n) return; if (n.host) { if (n.peer && n.peer.open) n.up = now; else if (now - (n.up || 0) > 12000 && !n.slots.some(s => s.c && s.c.peerConnection && s.c.open)) { const o = n.peer; n.mk(); if (o) try { o.destroy(); } catch (e) { } } } if (n.peer && n.peer.disconnected && !n.peer.destroyed) try { n.peer.reconnect(); } catch (e) { } if (n.relay) n.relay.wake(); if (!document.hidden && navigator.wakeLock && !revive.w) { revive.w = 1; navigator.wakeLock.request('screen').then(l => l.addEventListener('release', () => revive.w = 0), () => revive.w = 0); } }
+setInterval(revive, 3000); document.addEventListener('visibilitychange', () => { if (!document.hidden) revive(); });
 $('bHost').onclick = host; $('bJoin').onclick = join; $('code').onkeydown = e => { if (e.key === 'Enter') join(); }; $('rCancel').onclick = () => { const n = pre; if (n) n.close(); quit(); }; $('rStart').onclick = () => { if (pre && pre.host) pre.start(); };
 $('rCopy').onclick = async () => { const u = location.href.split(/[?#]/)[0] + '?room=' + $('rcode').textContent; try { await navigator.clipboard.writeText(u); $('rCopy').textContent = 'Copied'; } catch (e) { $('rCopy').textContent = 'Copy failed, send the code'; } setTimeout(() => $('rCopy').textContent = 'Copy invite link', 2000); };
 
@@ -347,5 +360,5 @@ $('bPlay').onclick = () => { audio(); const o = [0, 1, 2].filter(f => f !== opt.
 $('bCont').onclick = () => { audio(); try { const d = JSON.parse(store.get('save')); if (d.v !== VER) throw 0; begin(new Game(null, d.s), d.me); for (let i = 0; i < seen.length; i++) if (d.seen[i] === '1') seen[i] = 1; fog(); } catch (e) { store.set('save', null); quit('That save no longer works. Start a new game.'); } };
 menu(); show('bCont', !!store.get('save')); const q = new URLSearchParams(location.search).get('room'); if (q) { $('code').value = q.toUpperCase().slice(0, 5); $('status').textContent = 'Press Join to enter your friend\'s match.'; }
 requestAnimationFrame(draw);
-window.DBG = { get G() { return G; }, get net() { return net; }, get me() { return me; }, get sel() { return sel; }, cam, order, setSel, scr, smart, vis: () => { seen.fill(1); vis.fill(1); fogPaint(); } };
+window.DBG = { get pre() { return pre; }, get G() { return G; }, get net() { return net; }, get me() { return me; }, get sel() { return sel; }, cam, order, setSel, scr, smart, vis: () => { seen.fill(1); vis.fill(1); fogPaint(); } };
 })();
