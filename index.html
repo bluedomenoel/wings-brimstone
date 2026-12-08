@@ -15,7 +15,7 @@
 <div id="hud" class="off">
   <div id="top"><span class="res"><i class="g"></i><b id="rg">0</b></span><span class="res"><i class="w"></i><b id="rw">0</b></span><span class="res"><i class="o"></i><b id="ro">0</b></span><span class="res"><i class="p"></i><b id="rp">0</b></span><span id="clock">0:00</span><button id="bMenu" aria-label="Menu">Menu</button></div>
   <div id="hint"></div><div id="toast"></div>
-  <div id="left"><div id="quick"><button id="qIdle">Idle <b>0</b></button><button id="qArmy">Army</button><button id="qBox" class="t">Select box</button><button id="qAm" class="t on">Attack move</button></div><canvas id="mini"></canvas></div>
+  <div id="left"><div id="quick"><button id="qIdle">Idle <b>0</b></button><button id="qArmy">Army</button><button id="qHero" class="off"></button><button id="qBox" class="t">Select box</button><button id="qAm" class="t on">Attack move</button></div><canvas id="mini"></canvas></div>
   <div id="panel"><div id="info"></div><div id="cmds"></div></div>
   <div id="place" class="off"><span></span><button id="pOk" class="gold">Build here</button><button id="pNo">Cancel</button></div>
 </div>
@@ -23,8 +23,9 @@
 <div id="menu" class="ov">
   <div class="box">
     <h1>Wings <em>&amp;</em> Brimstone</h1>
-    <p class="sub">Gather gold, wood and ore. Raise your host. Tear down every building the other side has.</p>
-    <div class="sides"><button class="side heaven on" data-f="0"><canvas width="300" height="130"></canvas><b>Heaven</b><span>Seraphim workers. Tougher troops, healing Archangels.</span></button><button class="side hell" data-f="1"><canvas width="300" height="130"></canvas><b>Hell</b><span>Beelzebul workers. Faster, cheaper, burns groups.</span></button></div>
+    <p class="sub">Gather gold, wood and ore. Raise your host. Tear down every enemy building.</p>
+    <div class="sides"><button class="side heaven on" data-f="0"><canvas width="300" height="130"></canvas><b>Heaven</b><span>Tough and healing. Michael and the giant Nephilim.</span></button><button class="side hell" data-f="1"><canvas width="300" height="130"></canvas><b>Hell</b><span>Fast and cheap. Abaddon and three-headed Cerberus.</span></button><button class="side wilds" data-f="2"><canvas width="300" height="130"></canvas><b>Wilds</b><span>Elves, unicorns, minotaurs. Titania and the Dragon.</span></button></div>
+    <div class="opt"><label>Match</label><div class="seg" id="sNp"></div></div>
     <div class="opt"><label>Map</label><div class="seg" id="sMap"></div></div>
     <div class="opt"><label>Computer</label><div class="seg" id="sLv"></div></div>
     <div class="row"><button class="gold big" id="bPlay">Play vs computer</button><button class="big off" id="bCont">Continue saved game</button></div>
@@ -33,14 +34,14 @@
     <details><summary>How to play</summary><div class="how">
       <div><b>Start</b>Tap your main building and train workers. Send them to gold, trees and ore. Build a Cloud Shrine or Bone Pit when population runs out, then a Choir Hall or Kennels for your army.</div>
       <div><b>Phone and tablet</b>Drag to look around, pinch to zoom. Tap to select, tap a target to give the order. Double-tap selects all of that kind. Use "Select box" to drag over many units.</div>
-      <div><b>Laptop</b>Left-click or drag to select, right-click to order. A then click = attack move. Arrow keys or screen edge to scroll, wheel to zoom. Ctrl+1-9 saves a group, 1-9 recalls it. F1 idle worker, F2 army.</div>
-      <div><b>Winged ones</b>Archangels and Archdemons fly over everything. Only Cherubs, Imps, towers and other flyers can hit them.</div></div></details>
+      <div><b>Laptop</b>Left-click or drag to select, right-click to order. A then click = attack move. Arrow keys or screen edge to scroll, wheel to zoom. Ctrl+1-9 saves a group, 1-9 recalls it. F1 idle worker, F2 army, F3 hero, D and E hero skills.</div>
+      <div><b>Heroes</b>One per player, summoned at the main building once you have a Choir Hall, Kennels or Glade Lodge. They gain levels from kills nearby, learn a second skill at level 4, and can be revived with their level kept.</div><div><b>Level 2 and super troops</b>Build the forge, then upgrade your main building. It unlocks the Nephilim, Cerberus or Dragon.</div><div><b>Flyers</b>Archangels, Archdemons, Griffins and Dragons cross everything. Archers, heroes, towers, super troops and other flyers can hit them.</div></div></details>
   </div>
 </div>
-<div id="room" class="ov off"><div class="box small"><h2>Room code</h2><div id="rcode"></div><p>Send this code to your friend. The match starts as soon as they join.</p><div class="row"><button id="rCopy" class="gold">Copy invite link</button><button id="rCancel">Cancel</button></div></div></div>
-<div id="wait" class="ov dim off"><div class="box small"><h2>Waiting for the other player</h2><p id="wTxt"></p><div class="row"><button id="wWin" class="gold off">Claim victory</button><button id="wQuit">Leave match</button></div></div></div>
+<div id="room" class="ov off"><div class="box small"><h2>Room code</h2><div id="rcode"></div><p id="rMap"></p><div id="rSl"></div><div class="seg" id="rPk"></div><p id="rTxt"></p><div class="row"><button id="rStart" class="gold big">Start match</button></div><div class="row"><button id="rCopy">Copy invite link</button><button id="rCancel">Cancel</button></div></div></div>
+<div id="wait" class="ov dim off"><div class="box small"><h2>Waiting for the host</h2><p id="wTxt"></p><div class="row"><button id="wQuit">Leave match</button></div></div></div>
 <div id="pause" class="ov dim off"><div class="box small"><h2 id="pTitle">Paused</h2><div class="col"><button id="pBack" class="gold">Back to battle</button><button id="pSnd">Sound: on</button><button id="pGive">Surrender</button><button id="pQuit">Save and quit</button></div></div></div>
-<div id="end" class="ov dim off"><div class="box small"><h1 id="eT"></h1><p id="eS"></p><table id="eTb"></table><div class="row"><button id="eM" class="gold">Main menu</button></div></div></div>
+<div id="end" class="ov dim off"><div class="box small"><h1 id="eT"></h1><p id="eS"></p><table id="eTb"></table><div class="row"><button id="eW">Keep watching</button><button id="eM" class="gold">Main menu</button></div></div></div>
 
 <script src="js/sim.js"></script><script src="js/ai.js"></script><script src="js/art.js"></script><script src="js/main.js"></script>
 <script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>

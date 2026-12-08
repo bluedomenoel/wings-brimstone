@@ -1,22 +1,19 @@
-// node test/headless.js  -> plays AI vs AI without graphics: balance, match length, speed, determinism, map sanity
+// node test/headless.js [games] [levels]  -> AI vs AI without graphics: length, speed, determinism
 require('../js/sim.js'); require('../js/ai.js');
-const { Game, MAPS, isU, isB, TPS } = globalThis.WB;
-const N = +process.argv[2] || 4, lv = process.argv[3] ? process.argv[3].split(',').map(Number) : [2, 2];
-for (const map of Object.keys(MAPS)) {
-  const wins = [0, 0, 0], len = []; let worst = 0, total = 0, ticks = 0;
+const { Game, MAPS, isU, isB, TPS } = globalThis.WB, N = +process.argv[2] || 3, lv = (process.argv[3] || '2,2,2').split(',').map(Number);
+for (const F of [[0, 1], [0, 1, 2]]) for (const map of Object.keys(MAPS)) {
+  const wins = [0, 0, 0, 0], len = []; let worst = 0, total = 0, ticks = 0, most = 0, marks = [], lvl = [];
   for (let s = 1; s <= N; s++) {
-    const g = new Game({ map, seed: s * 7919, ai: lv }), max = 45 * 60 * TPS, marks = [];
-    while (g.S.win < 0 && g.S.tick < max) {
-      const t = process.hrtime.bigint(); g.step(); const d = Number(process.hrtime.bigint() - t) / 1e6; total += d; ticks++; if (d > worst) worst = d;
-      for (const e of g.S.E) if (!Number.isFinite(e.x + e.y + e.hp)) throw new Error('NaN in ' + JSON.stringify(e));
-      if (g.S.tick % 1800 === 0) marks.push([0, 1].map(p => g.S.E.filter(e => e.o === p && e.k === 'w').length + 'w' + g.S.E.filter(e => e.o === p && isU(e) && e.k !== 'w').length + 'a' + g.S.E.filter(e => e.o === p && isB(e)).length + 'b').join(' v '));
+    const g = new Game({ map, seed: s * 7919, F, ai: lv.slice(0, F.length) });
+    while (g.S.win < 0 && g.S.tick < 27000) {
+      const t = process.hrtime.bigint(); g.step(); const d = Number(process.hrtime.bigint() - t) / 1e6; total += d; ticks++; worst = Math.max(worst, d); most = Math.max(most, g.S.E.length);
+      if (g.S.tick % 100 === 0) for (const e of g.S.E) if (!Number.isFinite(e.x + e.y + e.hp)) throw new Error('NaN ' + JSON.stringify(e));
+      if (s === 1 && g.S.tick % 1800 === 0) marks.push(F.map((f, p) => g.S.E.filter(e => e.o === p && e.k === 'w').length + 'w' + g.S.E.filter(e => e.o === p && isU(e) && e.k !== 'w').length + 'a' + (g.S.E.some(e => e.o === p && e.k === 'x') ? 'X' : '')).join(' '));
     }
-    wins[g.S.win < 0 ? 2 : g.S.win]++; len.push((g.S.tick / TPS / 60).toFixed(1));
-    if (s === 1) console.log('  ' + map + ' timeline (3 min): ' + marks.slice(0, 8).join(' | '));
+    wins[g.S.win < 0 ? 3 : g.S.win]++; len.push((g.S.tick / TPS / 60).toFixed(0)); lvl.push(Math.max(...g.S.P.map(p => p.hero.lv)));
   }
-  console.log(`${map}: heaven ${wins[0]} hell ${wins[1]} unfinished ${wins[2]}  minutes ${len.join(' ')}  avg ${(total / ticks).toFixed(2)}ms worst ${worst.toFixed(0)}ms/tick`);
+  console.log(`${F.length}p ${map}: wins ${wins.slice(0, F.length)} unfinished ${wins[3]}  min ${len}  avg ${(total / ticks).toFixed(2)}ms worst ${worst.toFixed(0)}ms  most entities ${most}  hero lv ${lvl}\n   ${marks.slice(0, 7).join(' | ')}`);
 }
-// determinism + re-sync: a copy restored from JSON half way must stay identical
-const a = new Game({ map: 'medium', seed: 42, ai: [1, 2] }), b = new Game({ map: 'medium', seed: 42, ai: [1, 2] }); let c = null, bad = 0;
-for (let i = 0; i < 6000; i++) { a.step(); b.step(); if (i === 2500) c = Game.load(a.serialize()); else if (c) c.step(); if (a.hash() !== b.hash() || (c && i > 2500 && a.hash() !== c.hash())) { bad = i; break; } }
-console.log(bad ? 'DESYNC at tick ' + bad : 'deterministic: OK (incl. restored copy), state size ' + (a.serialize().length / 1024 | 0) + ' KB');
+const o = { map: 'medium', seed: 42, F: [2, 0, 1], ai: [1, 2, 2] }, a = new Game(o), b = new Game(o); let c = null, bad = 0;
+for (let i = 0; i < 7000; i++) { a.step(); b.step(); if (i === 2500) c = Game.load(a.serialize()); else if (c) c.step(); if (a.hash() !== b.hash() || (c && i > 2500 && a.hash() !== c.hash())) { bad = i; break; } }
+console.log(bad ? 'DESYNC at tick ' + bad : 'deterministic: OK (incl. restored copy), state ' + (a.serialize().length / 1024 | 0) + ' KB');

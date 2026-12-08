@@ -3,14 +3,17 @@
 (function (root) {
 'use strict';
 const LV = [
-  { every: 45, workers: 13, wave: 10, grow: 6, first: 330, gap: 130, rax: 1, towers: 0, ups: 0 },
-  { every: 20, workers: 22, wave: 16, grow: 10, first: 240, gap: 80, rax: 2, towers: 1, ups: 1 },
-  { every: 10, workers: 32, wave: 22, grow: 14, first: 190, gap: 50, rax: 3, towers: 2, ups: 2 },
+  { every: 45, workers: 14, wave: 10, grow: 6, cap: 45, lv2: 0, skill: .15, first: 330, gap: 130, rax: 1, towers: 0, ups: 0 },
+  { every: 20, workers: 28, wave: 16, grow: 10, cap: 85, lv2: 1, skill: .5, first: 240, gap: 80, rax: 3, towers: 1, ups: 1 },
+  { every: 10, workers: 42, wave: 22, grow: 14, cap: 120, lv2: 1, skill: 1, first: 190, gap: 50, rax: 4, towers: 2, ups: 3 },
 ];
 root.WBAI = function (G, p, lv) {
-  const L = LV[lv] || LV[1], S = G.S, t = S.tick; if ((t + p * 3) % L.every) return [];
+  const L = LV[lv] || LV[1], S = G.S, t = S.tick, f = S.F[p];
+  if (t % 10 === p) {                                                  // hero skills are watched more closely than the rest
+    const h = G.heroOf(p), K = root.WB.SKILLS; if (h && G.rand() < L.skill) { let near = 0, hurt = 0; G.near(h.x, h.y, 6, e => { const d = G.dist2(e, h.x, h.y); if (e.hp > 0 && e.o !== p && d < 20) near++; if (e.o === p && d < 36 && e.hp < e.mx * .65) hurt++; }); const c = []; if (h.lv >= root.WB.SK2 && near >= 4 && (h.s1 || 0) <= t) c.push({ c: 'cast', i: 1 }); if ((h.s0 || 0) <= t && (K[f][0].id === 'heal' ? hurt >= 3 : near >= 3)) c.push({ c: 'cast', i: 0 }); if (c.length) return c; }
+  } if ((t + p * 3) % L.every) return [];
   const { UNITS, BLD, isU, isB, isMine, st, szOf, rectDist, upCost, UPMAX } = root.WB, out = [], P = S.P[p], M = P.ai;
-  const mine = S.E.filter(e => e.o === p && e.hp > 0), foe = S.E.filter(e => e.o === 1 - p && e.hp > 0);
+  const mine = S.E.filter(e => e.o === p && e.hp > 0), foe = S.E.filter(e => e.o >= 0 && e.o !== p && e.hp > 0);
   const B = mine.filter(isB), W = mine.filter(e => e.k === 'w'), A = mine.filter(e => isU(e) && e.k !== 'w');
   const of = k => B.filter(b => b.k === k), done = k => of(k).filter(b => !b.con), hq = done('hq')[0] || B[0]; if (!hq) return [];
   const pop = G.pop(p), plan = k => of(k).length + W.filter(w => w.ord === 'place' && w.bk === k && w.lead).length;
@@ -52,9 +55,9 @@ root.WBAI = function (G, p, lv) {
 
   // buildings
   let saving = false; const tryB = (k, n, cx, cy, from, R) => { if (plan(k) >= n) return false; if (BLD[k].req && !G.has(p, BLD[k].req)) return false; if (!build(k, cx, cy, from, R)) saving = true; return true; };
-  const toFoe = p ? [5, -5] : [-5, 5];
+  const ux = G.n / 2 - hx, uy = G.n / 2 - hy, ul = Math.sqrt(ux * ux + uy * uy) || 1, toFoe = [ux / ul * 7, uy / ul * 7];
   if (!of('hq').length) tryB('hq', 1, hx, hy, 2, 14);
-  else if (pop.cap < 100 && pop.cap - pop.use < 4 + done('barracks').length * 3 + done('sanctum').length * 4 && plan('house') === done('house').length) tryB('house', 99, hx, hy, 4, 16);
+  else if (pop.cap < 200 && pop.cap - pop.use < 4 + done('barracks').length * 3 + done('sanctum').length * 4 && plan('house') - done('house').length < (pop.use > 50 ? 2 : 1)) tryB('house', 99, hx, hy, 4, 20);
   else if (W.length >= 8 && tryB('barracks', 1, hx + toFoe[0], hy + toFoe[1], 1, 12)) ;
   else if (gm && dropD(gm) > 6 && plan('store') === done('store').length) { const q = mid(gm); tryB('store', 99, q[0], q[1], 3, 7); }
   else if (W.length >= 12 && A.length >= 4 && tryB('forge', 1, hx, hy, 4, 14)) ;
@@ -64,12 +67,16 @@ root.WBAI = function (G, p, lv) {
 
   // training
   const train = (b, k, c) => { if (b.q.length < 2 && afford(c)) { spend(c); out.push({ c: 'train', b: b.id, k }); return true; } return false; };
-  for (const b of done('hq')) if (W.length < L.workers) train(b, 'w', UNITS.w[p].cost);
+  for (const b of done('hq')) {
+    if (A.length >= 3 || P.hero.st === 2) { const j = G.job(b, 'h'); if (!j.no) train(b, 'h', j.cost); }
+    if (L.lv2 && A.length >= 8 && done('sanctum').length) { const j = G.job(b, 'lv2'); if (!j.no) { if (!train(b, 'lv2', j.cost)) saving = true; } }
+    if (W.length < L.workers) train(b, 'w', UNITS.w[f].cost); else if (b.lv > 1 && b.q.length < 1) train(b, 'x', UNITS.x[f].cost);
+  }
   if (!saving || A.length < 6) {
     const air = foe.filter(e => e.k === 'e').length, cnt = k => A.filter(a => a.k === k).length;
-    for (const b of done('sanctum')) train(b, cnt('s') < 1 + cnt('e') ? 's' : 'e', UNITS[cnt('s') < 1 + cnt('e') ? 's' : 'e'][p].cost);
-    for (const b of done('barracks')) { const k = cnt('r') < cnt('m') * .8 + air * 4 ? 'r' : 'm'; train(b, k, UNITS[k][p].cost) || train(b, 'm', UNITS.m[p].cost); }
-    for (const b of done('forge')) for (const k of ['a', 'd']) if (P.up[k] < Math.min(UPMAX, L.ups) && !b.q.length) { if (train(b, k, upCost(P.up[k]))) break; }
+    for (const b of done('sanctum')) train(b, cnt('s') < 1 + cnt('e') ? 's' : 'e', UNITS[cnt('s') < 1 + cnt('e') ? 's' : 'e'][f].cost);
+    for (const b of done('barracks')) { const k = cnt('r') < cnt('m') * .8 + air * 4 ? 'r' : 'm'; train(b, k, UNITS[k][f].cost) || train(b, 'm', UNITS.m[f].cost); }
+    for (const b of done('forge')) for (const k of ['a', 'd']) if (P.up[k] < Math.min(UPMAX, L.ups) && !b.q.length && !G.job(b, k).no) { if (train(b, k, upCost(P.up[k]))) break; }
   }
 
   // army: defend home first, otherwise gather at the rally point and attack in waves
@@ -80,10 +87,10 @@ root.WBAI = function (G, p, lv) {
   else if (M.out) {                                                    // wave under way: keep pressing until it is spent
     const w = A.filter(a => a.id <= M.out); if (w.reduce((s, a) => s + st(a).sup, 0) < M.size * .25) { M.out = 0; if (w.length) out.push({ c: 'move', u: w.map(a => a.id), x: rx, y: ry }); }
     else { const f = w.filter(a => a.ord === 'idle' && !a.tg); if (f.length) { let b = null, bd = 1e9; for (const e of foe) { const d = d2(e, f[0].x, f[0].y) + (isB(e) ? 0 : 400); if (d < bd) { bd = d; b = e; } } if (b) { const q = mid(b); out.push({ c: 'move', a: 1, u: f.map(a => a.id), x: q[0], y: q[1] }); } } }
-  } else if (t > L.first * 10 && t - M.last > L.gap * 10 && sup >= Math.min(70, L.wave + M.wave * L.grow)) {
-    let b = null, bd = 1e9; for (const e of foe) if (isB(e)) { const d = d2(e, hx, hy); if (d < bd) { bd = d; b = e; } }
+  } else if (t > L.first * 10 && t - M.last > L.gap * 10 && sup >= Math.min(L.cap, L.wave + M.wave * L.grow)) {
+    const alive = S.P.map((q, i) => i).filter(i => i !== p && !S.P[i].out), prey = alive[G.ri(0, alive.length - 1)]; let b = null, bd = 1e9; for (const e of foe) if (isB(e) && e.o === prey) { const d = d2(e, hx, hy); if (d < bd) { bd = d; b = e; } }
     if (b) { const q = mid(b); out.push({ c: 'move', a: 1, u: A.map(a => a.id), x: q[0], y: q[1] }); M.out = S.nid; M.size = sup; M.last = t; M.wave++; }
-  } else { const s = free.filter(a => d2(a, rx, ry) > 64); if (s.length) out.push({ c: 'move', a: 1, u: s.map(a => a.id), x: rx, y: ry }); }
+  } else { const s = free.filter(a => d2(a, rx, ry) > 90); if (s.length) out.push({ c: 'move', a: 1, u: s.map(a => a.id), x: rx, y: ry }); }
   return out;
 };
 })(typeof window !== 'undefined' ? window : globalThis);
